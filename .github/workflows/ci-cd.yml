@@ -41,8 +41,7 @@ jobs:
           path: model.pkl
 
   deploy:
-    needs: ci
-    if: ${{ github.event_name == 'push' }}
+    needs: ci    
     runs-on: ubuntu-latest
     steps:
       - name: Staged rollout (canary 10% -> 100%)

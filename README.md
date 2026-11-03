@@ -1,58 +1,46 @@
-# Unit 11 Demo — CI/CD-for-ML with GitHub Actions
+# DATA 789 · Unit 11 — An ML release pipeline you can break
 
-A tiny, runnable **CI/CD pipeline for a model** you drop onto your HW4-style repo. It shows the
-one thing CrowdStrike was missing: **a gate that blocks a bad artifact from shipping.**
-
-The pipeline on every push:
+A small **ML release pipeline** for the TrustBank fraud model, written as a GitHub Actions workflow.
+It runs entirely on GitHub's free runners — **no Azure, no installs, $0.**
 
 ```
-build image  →  pytest  →  MODEL EVAL GATE (accuracy ≥ threshold)  →  [deploy: canary → 100%]
-                                     │
-                        fails ──►  pipeline goes RED, deploy is BLOCKED
+1 Unit tests → 2 Validate data (schema) → 3 Train candidate → 4 EVALUATION GATE → 5 Package image → 6 Staged release
+                                                                     │
+                                              fails ──► pipeline goes RED; 5 and 6 never run
 ```
 
-The **core demo runs entirely on GitHub-hosted runners at $0** — no Azure needed. The deploy job is
-an optional stub that reuses your Unit 10 Azure Container Apps floor (see the workflow comments).
+Each box is a **job**; each arrow is a `needs:` dependency. Together they form a **DAG**
+(directed acyclic graph): steps that run in a required order and always finish.
 
-## Run it locally first (dry-run before class)
+## Run it (all in the browser)
 
-```bash
-pip install -r requirements.txt
-pytest -q                       # unit tests
-python train.py                 # trains model.pkl + writes metrics.json
-python eval_gate.py             # the gate: exits non-zero if accuracy < EVAL_THRESHOLD (default 0.80)
-docker build -t fraud-api .     # build the image
-```
+1. **Use this template → Create a new repository.** Keep it **Public** (public repos get free Actions minutes).
+2. Open the **Actions** tab. If you see a button about enabling workflows, click it.
+3. Click **ml-release-pipeline** → **Run workflow**, choose the inputs, then click the green **Run workflow** button.
 
-## The three demo beats
+| Run | scenario | gate_metric | What happens |
+|---|---|---|---|
+| A | `good` | `pr_auc` | All 6 jobs green. Open the run's **Summary** to see the gate's scorecard. |
+| B | `bad_data` | `pr_auc` | The schema check **passes**, but the gate **blocks** the release. |
+| C | `lazy_model` | `accuracy` | Read the scorecard carefully. Did the right thing happen? |
 
-- **Beat 1 — green run.** Push to `main` (or run the workflow). Everything passes; deploy step reports "gate passed."
-- **Beat 2 — the gate blocks a bad model.** Re-run the workflow with **`degrade = true`** (Actions → Run workflow),
-  or bump **`eval_threshold`** to `0.99`. `train.py` produces a deliberately weak model, `eval_gate.py` fails,
-  and **the deploy job never runs.** Say it out loud: *this is the Content Validator CrowdStrike didn't have.*
-- **Beat 3 — staged rollout.** Point at the `deploy` job: it only runs `needs: ci` (after the gate) and rolls out
-  **canary 10% → 100%** — the staged rollout CrowdStrike skipped. (Enable the real `az` steps if you want it live.)
+Every run saves a **release-record** artifact, whether it passed or was blocked. That record is the audit trail.
 
-## Files
+## What's in here
 
 | File | Role |
-|------|------|
-| `.github/workflows/ci-cd.yml` | the pipeline (build → test → **eval gate** → deploy) |
-| `train.py` | trains a small fraud classifier; `DEGRADE=1` makes it fail the gate |
-| `eval_gate.py` | the gate — asserts holdout accuracy ≥ `EVAL_THRESHOLD` |
-| `app/main.py` | FastAPI service: `GET /health`, `POST /predict` (matches your HW4 API) |
-| `tests/test_app.py` | pytest: model loads, `/predict` returns a valid score |
-| `Dockerfile` | container image for the service |
+|---|---|
+| `.github/workflows/ci-cd.yml` | the pipeline: six jobs wired as a DAG |
+| `gate-policy.yml` | the release rules (minimum score per metric), versioned like code |
+| `pipeline/data.py` | synthetic transactions; the holdout set is pinned so every candidate is judged on the same evidence |
+| `pipeline/validate_data.py` | step 2, a schema-level data contract check |
+| `pipeline/train.py` | step 3, trains the candidate model |
+| `pipeline/evaluate_gate.py` | step 4, the gate: scores the candidate, writes the release record, blocks on failure |
+| `app/main.py`, `Dockerfile` | step 5, the serving image (`/health`, `/predict`) |
+| `tests/test_pipeline.py` | step 1, tests of the pipeline code |
 
-## Bridge to HW4 (optional)
+## Capability, not product
 
-This lab rehearses real HW4 muscle: the **"Use this template → keep it Public"** flow is exactly how you
-create and submit your HW4 repo; the fraud **`/health` + `/predict`** service is the one HW4 deploys; and the
-**Azure Container Apps** target here *is* **HW4 Part 3**. See **`hw4-bridge/`** for an optional workflow that
-automates your HW4 Part 3 Azure ship (bonus — the required path is still `deploy_azure.sh` in Cloud Shell).
-Today's lab does **not** cover HW4's Kubernetes work (Part 1 — replicas/HPA/probes), and the CI/CD + eval gate
-is a professional add-on, not an HW4 requirement.
-
-**Capability framing:** GitHub Actions = *CI/CD automation / pipeline-as-code*. Alternatives: Azure DevOps
-Pipelines (managed), GitLab CI, Jenkins (OSS), CML/DVC (ML-specific). Chosen here because you already have GitHub +
-a repo, it's free on hosted runners, and it turns your repo into a real CI/CD-for-ML pipeline with zero Azure spend.
+GitHub Actions is one instance of **CI/CD automation (pipeline-as-code)**. Alternatives include
+Azure DevOps Pipelines, GitLab CI and Jenkins. The same DAG idea runs in ML pipeline orchestrators
+such as Azure ML pipelines, Kubeflow Pipelines and Apache Airflow.

@@ -1,12 +1,8 @@
 FROM python:3.11-slim
-
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY . .
-# bake a model into the image so /predict works on first boot
-RUN python train.py
-
+COPY requirements-serve.txt .
+RUN pip install --no-cache-dir -r requirements-serve.txt
+COPY app/ app/
+COPY out/model.joblib out/model.joblib
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,5 +1,4 @@
+out/
 __pycache__/
 *.pyc
-model.pkl
-metrics.json
-holdout_*.npy
+.pytest_cache/
